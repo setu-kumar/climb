@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Story Climb Quest</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body {
+    background:#060512;
+    font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color:#fff;
+    overscroll-behavior:none;
+    touch-action:none;
+    height:100%;
+  }
+  body {
+    display:flex; flex-direction:column; justify-content:center; align-items:center;
+    min-height:100vh; overflow:hidden;
+    padding:10px;
+  }
+  #gameContainer {
+    position:relative;
+    width:100%;
+    max-width:400px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+  }
+  #canvasWrap {
+    position:relative;
+    width:100%;
+    aspect-ratio: 400 / 600;
+    max-height:78vh;
+  }
+  canvas {
+    width:100%;
+    height:100%;
+    border:3px solid rgba(243,217,139,0.5);
+    border-radius:14px;
+    box-shadow: 0 0 0 1px rgba(201,164,255,0.15), 0 20px 60px rgba(0,0,0,0.7), 0 0 40px rgba(201,164,255,0.15);
+    display:block;
+    touch-action:none;
+  }
+
+  #scoreBoard {
+    position:absolute; top:10px; left:10px;
+    background: rgba(10,8,25,0.55);
+    border:1px solid rgba(243,217,139,0.35);
+    border-radius:10px;
+    padding:5px 10px;
+    backdrop-filter: blur(4px);
+    font-size:clamp(11px,3vw,15px); font-weight:bold;
+    text-shadow:1px 1px 3px rgba(0,0,0,0.8);
+    color:#f3d98b;
+    display:flex; flex-direction:column; gap:1px;
+    z-index:5;
+  }
+  #scoreBoard .row { display:flex; align-items:center; gap:5px; }
+  #scoreBoard .label { font-size:0.65em; letter-spacing:1px; color:#c9a4ff; opacity:0.85; }
+  .pop { animation: scorePop 0.3s ease; }
+  @keyframes scorePop { 0%{transform:scale(1.6); color:#fff;} 100%{transform:scale(1);} }
+
+  #controlsHint {
+    margin-top:10px; font-size:12px; color:#8d82ad; letter-spacing:0.3px; text-align:center;
+  }
+  #controlsHint b { color:#c9a4ff; }
+  #controlsHint.touch-mode { display:none; }
+
+  /* Milestone banner */
+  #milestoneBanner {
+    position:absolute; top:0; left:50%;
+    transform: translate(-50%, -120%);
+    background: linear-gradient(135deg, rgba(40,30,70,0.92), rgba(20,14,40,0.92));
+    border:1px solid rgba(201,164,255,0.4);
+    border-top:none;
+    border-radius: 0 0 12px 12px;
+    padding: 8px 18px;
+    font-size:clamp(10px,2.8vw,13px);
+    letter-spacing:0.4px;
+    color:#f3d98b;
+    text-shadow: 0 0 10px rgba(243,217,139,0.4);
+    white-space:nowrap;
+    transition: transform 0.6s cubic-bezier(.2,.9,.3,1.3);
+    z-index:6;
+    pointer-events:none;
+    max-width:90%;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  #milestoneBanner.show { transform: translate(-50%, 0%); }
+
+  /* Overlay screens */
+  .overlay-screen {
+    position:absolute; top:50%; left:50%;
+    transform: translate(-50%, -50%) scale(0.85);
+    background: linear-gradient(160deg, rgba(40,30,70,0.85), rgba(14,10,30,0.92));
+    border:1px solid rgba(201,164,255,0.3);
+    padding: clamp(18px,5vw,28px) clamp(16px,5vw,26px);
+    border-radius:16px;
+    width:88%;
+    max-width:300px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 40px rgba(201,164,255,0.12);
+    backdrop-filter: blur(8px);
+    display:none;
+    opacity:0;
+    z-index:10;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+    max-height:90%;
+    overflow-y:auto;
+  }
+  .overlay-screen.visible { display:block; opacity:1; transform: translate(-50%, -50%) scale(1); }
+
+  h2 {
+    margin-bottom:12px; font-size:clamp(1.1rem,4.5vw,1.4rem); letter-spacing:1px;
+    background: linear-gradient(135deg, #f3d98b, #c9a4ff);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  .sub { color:#9c8fc2; font-size:0.82rem; font-style:italic; margin-bottom:14px; }
+
+  button {
+    margin-top:8px; padding:13px 18px; font-size:15px;
+    border:none; border-radius:8px; cursor:pointer; font-weight:bold;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    width:100%; font-family:inherit;
+    touch-action:manipulation;
+  }
+  button:active { transform: translateY(0) scale(0.97); }
+
+  #startBtn, #restartBtn {
+    background: linear-gradient(135deg, #c9a4ff, #8ecfe0);
+    color:#1a1339;
+    box-shadow: 0 6px 20px rgba(201,164,255,0.3);
+  }
+
+  .stat-line { display:flex; justify-content:space-between; font-size:0.92rem; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.08); }
+  .stat-line span:first-child { color:#9c8fc2; }
+  .stat-line span:last-child { color:#f3d98b; font-weight:bold; }
+
+  /* Quiz styles */
+  #quizScreen { border-color: rgba(243,217,139,0.45); max-width:330px; }
+  .quiz-p { margin-bottom:14px; font-size:14px; line-height:1.5; color:#e8e2f0; }
+  .option-btn {
+    background: rgba(255,255,255,0.05);
+    border:1px solid rgba(201,164,255,0.25);
+    color:#e8e2f0; text-align:left; margin-bottom:8px; font-weight:normal;
+    font-size:13.5px;
+  }
+  .option-btn:active { background: rgba(201,164,255,0.16); border-color:#c9a4ff; }
+  .option-btn.correct-flash { background: rgba(46,213,115,0.35) !important; border-color:#2ed573 !important; }
+  .option-btn.wrong-flash { background: rgba(255,71,87,0.35) !important; border-color:#ff4757 !important; }
+
+  #flashOverlay {
+    position:absolute; inset:0; border-radius:14px; pointer-events:none;
+    opacity:0; transition: opacity 0.15s ease; z-index:8;
+  }
+
+  /* Touch controls */
+  #touchControls {
+    display:none;
+    width:100%;
+    max-width:400px;
+    justify-content:space-between;
+    align-items:center;
+    margin-top:14px;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  #touchControls.active { display:flex; }
+  .dpad { display:flex; gap:10px; }
+  .touch-btn {
+    width:64px; height:64px;
+    border-radius:50%;
+    background: linear-gradient(160deg, rgba(201,164,255,0.18), rgba(142,207,224,0.1));
+    border:1.5px solid rgba(201,164,255,0.4);
+    display:flex; align-items:center; justify-content:center;
+    font-size:26px;
+    color:#e8e2f0;
+    touch-action:none;
+    user-select:none;
+    -webkit-user-select:none;
+    transition: background 0.1s ease, transform 0.1s ease;
+  }
+  .touch-btn:active, .touch-btn.pressed {
+    background: linear-gradient(160deg, rgba(201,164,255,0.4), rgba(142,207,224,0.25));
+    transform: scale(0.92);
+  }
+  #jumpBtn {
+    width:78px; height:78px;
+    font-size:30px;
+    background: linear-gradient(160deg, rgba(243,217,139,0.25), rgba(255,139,94,0.15));
+    border:1.5px solid rgba(243,217,139,0.5);
+  }
+  #jumpBtn:active, #jumpBtn.pressed {
+    background: linear-gradient(160deg, rgba(243,217,139,0.5), rgba(255,139,94,0.3));
+  }
+</style>
+</head>
+<body>
+
+<div id="gameContainer">
+  <div id="canvasWrap">
+    <div id="scoreBoard">
+      <div class="row"><span class="label">SCORE</span><span id="scoreVal">0</span></div>
+      <div class="row"><span class="label">ALTITUDE</span><span id="heightVal">0</span>m</div>
+      <div class="row"><span class="label">👑</span><span id="crownVal">0</span></div>
+    </div>
+
+    <div id="milestoneBanner"></div>
+    <canvas id="gameCanvas" width="400" height="600"></canvas>
+    <div id="flashOverlay"></div>
+
+    <div id="startScreen" class="overlay-screen visible">
+      <h2>STORY CLIMB QUEST</h2>
+      <div class="sub">Ascend Mount Veyra. Catch crowns. Answer wisely.</div>
+      <div style="font-size:12.5px; color:#b3a6d6; line-height:1.7; margin-bottom:4px;" id="instructionsText">
+        <b style="color:#c9a4ff;">A/D</b> or <b style="color:#c9a4ff;">Arrows</b> — Move<br>
+        <b style="color:#c9a4ff;">Space</b> — Jump<br>
+        Collect 👑 for Story Trivia!
+      </div>
+      <button id="startBtn">Begin the Climb</button>
+    </div>
+
+    <div id="quizScreen" class="overlay-screen">
+      <h2 style="font-size:1.1rem;">✨ STORY TRIVIA ✨</h2>
+      <p class="quiz-p" id="questionText">Question goes here?</p>
+      <div id="optionsContainer"></div>
+    </div>
+
+    <div id="gameOverScreen" class="overlay-screen">
+      <h2 style="background:linear-gradient(135deg,#ff8b5e,#ff4757); -webkit-background-clip:text; background-clip:text; color:transparent;">THE CLIMB ENDS</h2>
+      <div class="sub">The mountain will wait for your return.</div>
+      <div class="stat-line"><span>Final Score</span><span id="finalScore">0</span></div>
+      <div class="stat-line"><span>Altitude Reached</span><span id="finalHeight">0m</span></div>
+      <div class="stat-line"><span>Crowns Found</span><span id="finalCrowns">0</span></div>
+      <button id="restartBtn">Climb Again</button>
+    </div>
+  </div>
+
+  <div id="touchControls">
+    <div class="dpad">
+      <div class="touch-btn" id="leftBtn">◀</div>
+      <div class="touch-btn" id="rightBtn">▶</div>
+    </div>
+    <div class="touch-btn" id="jumpBtn">⤒</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const scoreVal = document.getElementById("scoreVal");
+const heightVal = document.getElementById("heightVal");
+const crownVal = document.getElementById("crownVal");
+const finalScoreEl = document.getElementById("finalScore");
+const finalHeightEl = document.getElementById("finalHeight");
+const finalCrownsEl = document.getElementById("finalCrowns");
+const gameOverScreen = document.getElementById("gameOverScreen");
+const quizScreen = document.getElementById("quizScreen");
+const startScreen = document.getElementById("startScreen");
+const questionText = document.getElementById("questionText");
+const optionsContainer = document.getElementById("optionsContainer");
+const milestoneBanner = document.getElementById("milestoneBanner");
+const flashOverlay = document.getElementById("flashOverlay");
+const controlsHint = document.getElementById("controlsHint");
+const instructionsText = document.getElementById("instructionsText");
+const touchControls = document.getElementById("touchControls");
+const leftBtn = document.getElementById("leftBtn");
+const rightBtn = document.getElementById("rightBtn");
+const jumpBtn = document.getElementById("jumpBtn");
+
+const GRAVITY = 0.4;
+const JUMP_FORCE = -11;
+const PLAYER_SPEED = 5;
+const W = canvas.width, H = canvas.height;
+
+let player, platforms, items, decorations, particles, floatingTexts;
+let cameraY, score, gameOver, isQuizActive, keys, started;
+let crownsCollected, maxHeight, frame, shake, milestonesHit;
+
+/* ---------- touch / device detection ---------- */
+const isTouchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches;
+if(isTouchDevice){
+  touchControls.classList.add('active');
+  controlsHint.classList.add('touch-mode');
+  instructionsText.innerHTML = '<b style="color:#c9a4ff;">◀ ▶</b> — Move<br><b style="color:#c9a4ff;">⤒</b> — Jump<br>Collect 👑 for Story Trivia!';
+}
+
+function bindHold(el, key){
+  const press = (e)=>{ e.preventDefault(); keys[key]=true; el.classList.add('pressed'); };
+  const release = (e)=>{ if(e) e.preventDefault(); keys[key]=false; el.classList.remove('pressed'); };
+  el.addEventListener('touchstart', press, {passive:false});
+  el.addEventListener('touchend', release, {passive:false});
+  el.addEventListener('touchcancel', release, {passive:false});
+  el.addEventListener('mousedown', press);
+  el.addEventListener('mouseup', release);
+  el.addEventListener('mouseleave', release);
+}
+bindHold(leftBtn, 'ArrowLeft');
+bindHold(rightBtn, 'ArrowRight');
+bindHold(jumpBtn, ' ');
+
+// prevent page scroll/zoom on canvas area drags
+['touchstart','touchmove'].forEach(evt=>{
+  document.getElementById('canvasWrap').addEventListener(evt, e=>e.preventDefault(), {passive:false});
+});
+
+const storyQuizzes = [
+  { q:"A young girl whose stepsisters make her life miserable, but a fairy godmother transforms her into a princess. What is the story?", options:["Snow White","Cinderella","Rapunzel","Sleeping Beauty"], correct:1 },
+  { q:"A pair of siblings are lost in the woods and trapped by a wicked witch in a house made of sweets. What is the story?", options:["Hansel and Gretel","Jack & Beanstalk","Peter Pan","Pinocchio"], correct:0 },
+  { q:"This story is about a monkey and a crocodile who were good friends until the crocodile broke trust to feed the monkey's heart to his wife.", options:["The Lion & Mouse","The Monkey & Crocodile","The Clever Fox","The Thirsty Crow"], correct:1 },
+  { q:"A princess who, with the help of seven dwarfs, takes revenge against an evil queen jealous of her beauty.", options:["Cinderella","Moana","Snow White","Frozen"], correct:2 }
+];
+
+const MILESTONES = [
+  { h:500, text:"⛰ Entering the Whispering Foothills" },
+  { h:1400, text:"🪨 The Stone Steps begin" },
+  { h:2800, text:"❄ The Frozen Climb" },
+  { h:4500, text:"🌌 You reach The Veil" },
+  { h:7000, text:"👑 The Summit calls — keep climbing!" }
+];
+
+/* ---------- color helpers ---------- */
+function hexToRgb(hex){ const n=parseInt(hex.slice(1),16); return [n>>16&255,n>>8&255,n&255]; }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function lerpColor(c1,c2,t){
+  const a=hexToRgb(c1), b=hexToRgb(c2);
+  return `rgb(${Math.round(lerp(a[0],b[0],t))},${Math.round(lerp(a[1],b[1],t))},${Math.round(lerp(a[2],b[2],t))})`;
+}
+const SKY_STOPS = [
+  { h:0,    top:'#fd9a6c', bottom:'#fde3a7' },
+  { h:900,  top:'#5b9bd5', bottom:'#bfe3f0' },
+  { h:2200, top:'#f7a64c', bottom:'#7e4a8f' },
+  { h:3800, top:'#2c2060', bottom:'#6b4a9c' },
+  { h:6500, top:'#0a0820', bottom:'#1c1440' }
+];
+function getSky(height){
+  for(let i=0;i<SKY_STOPS.length-1;i++){
+    const a=SKY_STOPS[i], b=SKY_STOPS[i+1];
+    if(height>=a.h && height<=b.h){
+      const t=(height-a.h)/(b.h-a.h);
+      return { top:lerpColor(a.top,b.top,t), bottom:lerpColor(a.bottom,b.bottom,t) };
+    }
+  }
+  const last=SKY_STOPS[SKY_STOPS.length-1];
+  return { top:last.top, bottom:last.bottom };
+}
+
+/* ---------- classes ---------- */
+class Player {
+  constructor(){
+    this.width=30; this.height=34;
+    this.x=W/2-this.width/2; this.y=H-100;
+    this.vx=0; this.vy=0;
+    this.onPlatform=false;
+    this.squash=1; this.facing=1;
+    this.blinkTimer=Math.random()*120+60;
+    this.blinking=false;
+  }
+  update(){
+    if(isQuizActive||gameOver) return;
+    if(keys['ArrowLeft']||keys['a']||keys['A']){ this.vx=-PLAYER_SPEED; this.facing=-1; }
+    else if(keys['ArrowRight']||keys['d']||keys['D']){ this.vx=PLAYER_SPEED; this.facing=1; }
+    else this.vx=0;
+
+    if((keys[' ']||keys['ArrowUp'])&&this.onPlatform){
+      this.vy=JUMP_FORCE; this.onPlatform=false;
+      this.squash=1.35;
+      spawnParticles(this.x+this.width/2,this.y+this.height,6,'#f3d98b',2,'dust');
+    }
+
+    this.vy+=GRAVITY;
+    this.x+=this.vx; this.y+=this.vy;
+    if(this.x<0) this.x=0;
+    if(this.x+this.width>W) this.x=W-this.width;
+
+    this.squash+=(1-this.squash)*0.2;
+
+    if(this.vy<-2 && frame%6===0){
+      spawnParticles(this.x+this.width/2,this.y+this.height,1,'#fff',1.5,'trail');
+    }
+
+    this.blinkTimer--;
+    if(this.blinkTimer<=0){
+      this.blinking=true;
+      if(this.blinkTimer<-8){ this.blinking=false; this.blinkTimer=Math.random()*180+90; }
+    }
+  }
+  draw(){
+    const sx=this.x+this.width/2, sy=this.y-cameraY+this.height/2;
+    ctx.save();
+    ctx.translate(sx,sy);
+    const tilt=Math.max(-0.25,Math.min(0.25,this.vx*0.04));
+    ctx.rotate(tilt);
+    const sqx=1/Math.sqrt(this.squash), sqy=this.squash;
+    ctx.scale(sqx,sqy);
+
+    // cape
+    ctx.save();
+    ctx.scale(this.facing,1);
+    const capeWave=Math.sin(frame*0.15)*4;
+    const grad=ctx.createLinearGradient(0,-this.height/2,0,this.height/2);
+    grad.addColorStop(0,'#c9a4ff'); grad.addColorStop(1,'#8ecfe0');
+    ctx.fillStyle=grad;
+    ctx.beginPath();
+    ctx.moveTo(-this.width/2+2,-this.height/2+6);
+    ctx.quadraticCurveTo(-this.width/2-10+capeWave*0.5,0, -this.width/2-6+capeWave, this.height/2+4);
+    ctx.lineTo(-this.width/2+2,this.height/2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // body
+    const bodyGrad=ctx.createLinearGradient(0,-this.height/2,0,this.height/2);
+    bodyGrad.addColorStop(0,'#5ff0ff'); bodyGrad.addColorStop(1,'#00b8d9');
+    ctx.fillStyle=bodyGrad;
+    roundRect(-this.width/2,-this.height/2,this.width,this.height,8);
+    ctx.fill();
+
+    // eyes
+    ctx.fillStyle='#0c1330';
+    const eyeY=-this.height/2+12;
+    if(this.blinking){
+      ctx.fillRect(-9,eyeY+2,7,2);
+      ctx.fillRect(3,eyeY+2,7,2);
+    } else {
+      ctx.beginPath(); ctx.arc(-6,eyeY,3.2,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(6,eyeY,3.2,0,Math.PI*2); ctx.fill();
+    }
+    ctx.strokeStyle='#0c1330'; ctx.lineWidth=1.6;
+    ctx.beginPath(); ctx.arc(0,eyeY+7,4,0.15*Math.PI,0.85*Math.PI); ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+
+class Platform {
+  constructor(x,y,width){
+    this.x=x; this.y=y; this.width=width; this.height=14;
+    this.glow=0;
+  }
+  draw(){
+    const sy=this.y-cameraY;
+    if(sy<-30||sy>H+30) return;
+    ctx.save();
+    if(this.glow>0){
+      ctx.shadowColor='#f3d98b';
+      ctx.shadowBlur=14*this.glow;
+    }
+    const grad=ctx.createLinearGradient(0,sy,0,sy+this.height);
+    grad.addColorStop(0,'#8af0a8'); grad.addColorStop(1,'#3fae6a');
+    ctx.fillStyle=grad;
+    roundRect(this.x,sy,this.width,this.height,6);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle='rgba(255,255,255,0.5)';
+    ctx.lineWidth=1.5;
+    for(let i=6;i<this.width-6;i+=10){
+      ctx.beginPath();
+      ctx.moveTo(this.x+i,sy+1);
+      ctx.lineTo(this.x+i-2,sy-4);
+      ctx.moveTo(this.x+i,sy+1);
+      ctx.lineTo(this.x+i+2,sy-4);
+      ctx.stroke();
+    }
+    if(this.glow>0) this.glow*=0.9;
+  }
+}
+
+class Item {
+  constructor(x,y){
+    this.x=x; this.baseY=y; this.y=y;
+    this.collected=false;
+    this.phase=Math.random()*Math.PI*2;
+  }
+  update(){ this.y=this.baseY+Math.sin(frame*0.05+this.phase)*5; }
+  draw(){
+    if(this.collected) return;
+    const sy=this.y-cameraY;
+    if(sy<-30||sy>H+30) return;
+    ctx.save();
+    ctx.translate(this.x,sy);
+    const glowA=0.5+0.5*Math.sin(frame*0.1+this.phase);
+    ctx.shadowColor='#f3d98b';
+    ctx.shadowBlur=10+glowA*8;
+    ctx.fillStyle='#ffd95e';
+    ctx.beginPath();
+    ctx.moveTo(-10,6);
+    ctx.lineTo(-10,-2);
+    ctx.lineTo(-5,3);
+    ctx.lineTo(0,-7);
+    ctx.lineTo(5,3);
+    ctx.lineTo(10,-2);
+    ctx.lineTo(10,6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle='#fff3c4'; ctx.lineWidth=1;
+    ctx.stroke();
+    ctx.fillStyle='#fff3c4';
+    ctx.beginPath(); ctx.arc(0,2,1.6,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+
+    if(frame%14===0){
+      spawnParticles(this.x,sy,1,'#fff3c4',0.6,'sparkle');
+    }
+  }
+}
+
+class Particle {
+  constructor(x,y,color,spread,type){
+    this.x=x; this.y=y; this.color=color; this.type=type;
+    const ang=Math.random()*Math.PI*2;
+    const speed=(Math.random()*1.5+0.3)*spread;
+    this.vx=Math.cos(ang)*speed;
+    this.vy=Math.sin(ang)*speed - (type==='dust'?1:0);
+    this.life=1; this.decay=type==='sparkle'?0.03:0.045;
+    this.size=type==='sparkle'?(Math.random()*1.5+1):(Math.random()*3+1.5);
+  }
+  update(){
+    this.x+=this.vx; this.y+=this.vy;
+    if(this.type==='dust') this.vy+=0.1;
+    this.life-=this.decay;
+  }
+  draw(){
+    if(this.life<=0) return;
+    ctx.save();
+    ctx.globalAlpha=Math.max(0,this.life);
+    ctx.fillStyle=this.color;
+    ctx.beginPath();
+    ctx.arc(this.x,this.y-cameraY,this.size,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+class FloatingText {
+  constructor(x,y,text,color){
+    this.x=x; this.y=y; this.text=text; this.color=color; this.life=1;
+  }
+  update(){ this.y-=0.7; this.life-=0.018; }
+  draw(){
+    if(this.life<=0) return;
+    ctx.save();
+    ctx.globalAlpha=Math.max(0,this.life);
+    ctx.fillStyle=this.color;
+    ctx.font='bold 16px Segoe UI';
+    ctx.textAlign='center';
+    ctx.fillText(this.text,this.x,this.y-cameraY);
+    ctx.restore();
+  }
+}
+
+class Decoration {
+  constructor(x,y,type){
+    this.x=x; this.y=y; this.type=type;
+    this.parallax = type==='star' ? 0.85 : 0.55;
+    this.size = type==='star' ? (Math.random()*1.5+0.8) : (Math.random()*22+24);
+    this.drift = type==='cloud' ? (Math.random()*0.3+0.1)*(Math.random()<0.5?-1:1) : 0;
+    this.twinkle=Math.random()*Math.PI*2;
+  }
+  draw(skyAlphaStar){
+    const sy=this.y - cameraY*this.parallax;
+    if(sy<-60||sy>H+60) return;
+    if(this.type==='cloud'){
+      ctx.save();
+      ctx.globalAlpha=0.85;
+      ctx.fillStyle='rgba(255,255,255,0.85)';
+      ctx.beginPath();
+      ctx.ellipse(this.x,sy,this.size,this.size*0.5,0,0,Math.PI*2);
+      ctx.ellipse(this.x+this.size*0.6,sy+4,this.size*0.6,this.size*0.4,0,0,Math.PI*2);
+      ctx.ellipse(this.x-this.size*0.6,sy+5,this.size*0.55,this.size*0.35,0,0,Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+      this.x += this.drift;
+    } else {
+      if(skyAlphaStar<=0) return;
+      const tw=0.4+0.6*Math.abs(Math.sin(frame*0.03+this.twinkle));
+      ctx.save();
+      ctx.globalAlpha = skyAlphaStar*tw;
+      ctx.fillStyle='#ffffff';
+      ctx.beginPath();
+      ctx.arc(this.x,sy,this.size,0,Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
+/* ---------- particle / text helpers ---------- */
+function spawnParticles(x,y,count,color,spread,type){
+  for(let i=0;i<count;i++) particles.push(new Particle(x,y,color,spread,type));
+}
+function spawnConfetti(){
+  const colors=['#f3d98b','#c9a4ff','#8ecfe0','#a4f0c0'];
+  for(let i=0;i<26;i++){
+    const p=new Particle(W/2,H/2,colors[i%colors.length],4,'sparkle');
+    p.vy-=Math.random()*2;
+    p.x=W/2+(Math.random()-0.5)*60;
+    p.y=player.y-40;
+    p.decay=0.018;
+    particles.push(p);
+  }
+}
+
+/* ---------- init / generation ---------- */
+function init(){
+  player=new Player();
+  platforms=[]; items=[]; decorations=[]; particles=[]; floatingTexts=[];
+  cameraY=0; score=0; gameOver=false; isQuizActive=false; keys={};
+  crownsCollected=0; maxHeight=0; frame=0; shake={time:0,mag:0}; milestonesHit=new Set();
+
+  scoreVal.textContent='0'; heightVal.textContent='0'; crownVal.textContent='0';
+  gameOverScreen.classList.remove('visible');
+  quizScreen.classList.remove('visible');
+
+  platforms.push(new Platform(0,H-40,W));
+  for(let i=0;i<8;i++) generatePlatform(H-130-(i*100));
+
+  for(let i=0;i<4;i++) decorations.push(new Decoration(Math.random()*W, -i*180, 'cloud'));
+}
+
+function generatePlatform(yPos){
+  const width=Math.floor(Math.random()*40)+70;
+  const x=Math.random()*(W-width);
+  platforms.push(new Platform(x,yPos,width));
+
+  if(Math.random()<0.4 && yPos<H-200) items.push(new Item(x+width/2,yPos-20));
+
+  const heightHere = -(yPos-H);
+  if(Math.random()<0.5 && heightHere<5500){
+    decorations.push(new Decoration(Math.random()*W, yPos-Math.random()*80, 'cloud'));
+  }
+  if(Math.random()<0.6 && heightHere>1200){
+    decorations.push(new Decoration(Math.random()*W, yPos-Math.random()*60, 'star'));
+  }
+}
+
+/* ---------- collisions ---------- */
+function handleCollisions(){
+  const wasOn=player.onPlatform;
+  player.onPlatform=false;
+  platforms.forEach(plat=>{
+    if(player.x<plat.x+plat.width && player.x+player.width>plat.x &&
+       player.y+player.height<=plat.y+10 && player.y+player.height+player.vy>=plat.y){
+      if(player.vy>0){
+        player.vy=0; player.y=plat.y-player.height; player.onPlatform=true;
+        if(!wasOn){ plat.glow=1; spawnParticles(player.x+player.width/2,plat.y-cameraY,5,'#7bed9f',1.8,'dust'); }
+      }
+    }
+  });
+
+  items.forEach(item=>{
+    if(!item.collected && !isQuizActive){
+      const dx=player.x+player.width/2-item.x, dy=player.y+player.height/2-item.y;
+      if(Math.sqrt(dx*dx+dy*dy)<player.width/2+10){
+        item.collected=true;
+        triggerQuiz();
+      }
+    }
+  });
+}
+
+/* ---------- quiz ---------- */
+function triggerQuiz(){
+  isQuizActive=true; keys={};
+  const quiz=storyQuizzes[Math.floor(Math.random()*storyQuizzes.length)];
+  questionText.textContent=quiz.q;
+  optionsContainer.innerHTML='';
+  quiz.options.forEach((opt,i)=>{
+    const btn=document.createElement('button');
+    btn.className='option-btn';
+    btn.textContent=`${i+1}. ${opt}`;
+    btn.onclick=()=>checkAnswer(i,quiz.correct,btn);
+    optionsContainer.appendChild(btn);
+  });
+  quizScreen.classList.add('visible');
+}
+
+function checkAnswer(selected,correct,btn){
+  const buttons=[...optionsContainer.children];
+  buttons.forEach(b=>b.onclick=null);
+  if(selected===correct){
+    btn.classList.add('correct-flash');
+    flashScreen('rgba(46,213,115,0.35)');
+    setTimeout(()=>{
+      quizScreen.classList.remove('visible');
+      isQuizActive=false;
+      score+=500; bumpStat(scoreVal);
+      crownsCollected++; crownVal.textContent=crownsCollected; bumpStat(crownVal);
+      player.vy=-14;
+      floatingTexts.push(new FloatingText(player.x+player.width/2,player.y,'+500','#a4f0c0'));
+      spawnConfetti();
+    },420);
+  } else {
+    btn.classList.add('wrong-flash');
+    buttons[correct].classList.add('correct-flash');
+    flashScreen('rgba(255,71,87,0.32)');
+    triggerShake(6);
+    setTimeout(()=>{
+      quizScreen.classList.remove('visible');
+      isQuizActive=false;
+      player.vy=2;
+      floatingTexts.push(new FloatingText(player.x+player.width/2,player.y,'Oops!','#ff8b8b'));
+    },420);
+  }
+}
+
+function flashScreen(color){
+  flashOverlay.style.background=color;
+  flashOverlay.style.opacity='1';
+  setTimeout(()=>{ flashOverlay.style.opacity='0'; },180);
+}
+function triggerShake(mag){ shake.time=14; shake.mag=mag; }
+
+function bumpStat(el){ el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+
+/* ---------- camera / milestones ---------- */
+function updateCamera(){
+  if(player.y-cameraY<H/2){
+    const diff=(H/2)-(player.y-cameraY);
+    cameraY-=diff;
+    score+=Math.floor(diff);
+    scoreVal.textContent=score;
+    maxHeight=Math.max(maxHeight,-cameraY);
+    heightVal.textContent=Math.floor(maxHeight/10);
+    checkMilestones();
+  }
+}
+
+function checkMilestones(){
+  for(const m of MILESTONES){
+    if(maxHeight>=m.h && !milestonesHit.has(m.h)){
+      milestonesHit.add(m.h);
+      showMilestone(m.text);
+      break;
+    }
+  }
+}
+let milestoneTimer=null;
+function showMilestone(text){
+  milestoneBanner.textContent=text;
+  milestoneBanner.classList.add('show');
+  if(milestoneTimer) clearTimeout(milestoneTimer);
+  milestoneTimer=setTimeout(()=>milestoneBanner.classList.remove('show'),2600);
+}
+
+function manageObjects(){
+  platforms=platforms.filter(p=>p.y-cameraY<H+50);
+  items=items.filter(i=>i.y-cameraY<H+50);
+  decorations=decorations.filter(d=>(d.y-cameraY*d.parallax)<H+100);
+  particles=particles.filter(p=>p.life>0);
+  floatingTexts=floatingTexts.filter(t=>t.life>0);
+
+  while(platforms.length<10){
+    const highest=platforms[platforms.length-1].y;
+    generatePlatform(highest-100);
+  }
+}
+
+function checkGameOver(){
+  if(player.y-cameraY>H){
+    gameOver=true;
+    finalScoreEl.textContent=score;
+    finalHeightEl.textContent=Math.floor(maxHeight/10)+'m';
+    finalCrownsEl.textContent=crownsCollected;
+    setTimeout(()=>gameOverScreen.classList.add('visible'),200);
+  }
+}
+
+/* ---------- render background ---------- */
+function drawBackground(){
+  const sky=getSky(maxHeight);
+  const grad=ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,sky.top);
+  grad.addColorStop(1,sky.bottom);
+  ctx.fillStyle=grad;
+  ctx.fillRect(0,0,W,H);
+
+  const starAlpha=Math.max(0,Math.min(1,(maxHeight-1800)/2500));
+  decorations.forEach(d=>{ if(d.type==='star') d.draw(starAlpha); });
+  decorations.forEach(d=>{ if(d.type==='cloud') d.draw(starAlpha); });
+
+  const vg=ctx.createRadialGradient(W/2,H/2,H*0.3,W/2,H/2,H*0.75);
+  vg.addColorStop(0,'rgba(0,0,0,0)');
+  vg.addColorStop(1,'rgba(0,0,0,0.28)');
+  ctx.fillStyle=vg;
+  ctx.fillRect(0,0,W,H);
+}
+
+/* ---------- main loop ---------- */
+function animate(){
+  if(gameOver) return;
+  frame++;
+
+  player.update();
+  if(!isQuizActive){
+    handleCollisions();
+    updateCamera();
+    manageObjects();
+    checkGameOver();
+  }
+  items.forEach(i=>i.update());
+  particles.forEach(p=>p.update());
+  floatingTexts.forEach(t=>t.update());
+
+  ctx.save();
+  if(shake.time>0){
+    ctx.translate((Math.random()-0.5)*shake.mag,(Math.random()-0.5)*shake.mag);
+    shake.time--;
+  }
+
+  drawBackground();
+  platforms.forEach(p=>p.draw());
+  items.forEach(i=>i.draw());
+  particles.forEach(p=>p.draw());
+  player.draw();
+  floatingTexts.forEach(t=>t.draw());
+
+  ctx.restore();
+
+  requestAnimationFrame(animate);
+}
+
+/* ---------- controls ---------- */
+window.addEventListener('keydown',(e)=>{
+  if(!started) return;
+  if(!isQuizActive) keys[e.key]=true;
+  if([' ','ArrowUp','ArrowDown'].indexOf(e.key)>-1) e.preventDefault();
+});
+window.addEventListener('keyup',(e)=>{ keys[e.key]=false; });
+
+document.getElementById('startBtn').addEventListener('click',beginGame);
+document.getElementById('startBtn').addEventListener('touchend',(e)=>{ e.preventDefault(); beginGame(); },{passive:false});
+window.addEventListener('keydown',(e)=>{
+  if(!started && (e.key===' '||e.key==='Enter')) beginGame();
+});
+const restartBtnEl=document.getElementById('restartBtn');
+restartBtnEl.addEventListener('click',()=>{ init(); animate(); });
+restartBtnEl.addEventListener('touchend',(e)=>{ e.preventDefault(); init(); animate(); },{passive:false});
+
+function beginGame(){
+  if(started) return;
+  started=true;
+  startScreen.classList.remove('visible');
+  init();
+  animate();
+}
+
+init();
+drawBackground();
+platforms.forEach(p=>p.draw());
+items.forEach(i=>i.draw());
+player.draw();
+</script>
+</body>
+</html>
