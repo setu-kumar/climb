@@ -237,7 +237,7 @@
     </div>
   </div>
 
-  <div id="controlsHint"> <b>Arrows</b> to Move · <b>Space</b> to Jump · Collect <b>👑</b> for Trivia!</div>
+  <div id="controlsHint"><b>A/D</b> or <b>Arrows</b> to Move · <b>Space</b> to Jump · Collect <b>👑</b> for Trivia!</div>
 
   <div id="touchControls">
     <div class="dpad">
@@ -302,9 +302,12 @@ bindHold(leftBtn, 'ArrowLeft');
 bindHold(rightBtn, 'ArrowRight');
 bindHold(jumpBtn, ' ');
 
-// prevent page scroll/zoom on canvas area drags
+// prevent page scroll/zoom on canvas area drags (but let quiz/overlay buttons receive their own taps)
 ['touchstart','touchmove'].forEach(evt=>{
-  document.getElementById('canvasWrap').addEventListener(evt, e=>e.preventDefault(), {passive:false});
+  document.getElementById('canvasWrap').addEventListener(evt, e=>{
+    if(e.target.closest('.overlay-screen')) return;
+    e.preventDefault();
+  }, {passive:false});
 });
 
 const storyQuizzes = [
@@ -683,7 +686,15 @@ function triggerQuiz(){
     const btn=document.createElement('button');
     btn.className='option-btn';
     btn.textContent=`${i+1}. ${opt}`;
-    btn.onclick=()=>checkAnswer(i,quiz.correct,btn);
+    let answered=false;
+    const fire=(e)=>{
+      if(e) e.preventDefault();
+      if(answered) return;
+      answered=true;
+      checkAnswer(i,quiz.correct,btn);
+    };
+    btn.addEventListener('touchend',fire,{passive:false});
+    btn.addEventListener('click',fire);
     optionsContainer.appendChild(btn);
   });
   quizScreen.classList.add('visible');
@@ -691,7 +702,7 @@ function triggerQuiz(){
 
 function checkAnswer(selected,correct,btn){
   const buttons=[...optionsContainer.children];
-  buttons.forEach(b=>b.onclick=null);
+  buttons.forEach(b=>{ b.style.pointerEvents='none'; });
   if(selected===correct){
     btn.classList.add('correct-flash');
     flashScreen('rgba(46,213,115,0.35)');
